@@ -478,9 +478,13 @@ function vistaTurno(el) {
     for (const [asig, real] of [['asignadoEntrada', 'realEntrada'], ['asignadoSalida', 'realSalida']]) {
       const origen = form.elements[asig + suf];
       if (!origen) continue;
+      const dest = form.elements[real + suf];
+      let copiada = false; // true mientras la real sea una copia de la asignada
+      dest.addEventListener('change', () => { copiada = false; });
       origen.addEventListener('change', () => {
-        const dest = form.elements[real + suf];
-        if (!dest.value) ponerHora(dest, origen.value);
+        if (dest.value && !copiada) return;
+        ponerHora(dest, origen.value);
+        copiada = true;
       });
     }
   }
@@ -746,7 +750,8 @@ function vistaAjustes(el) {
       if (!confirm('Esto reemplaza todos los turnos y ajustes actuales. ¿Seguro?')) return;
       try {
         const n = almacen.importar(zona.querySelector('#texto-importar').value);
-        zona.querySelector('#msg-imp').textContent = `Restaurados ${n} turnos.`;
+        alert(`Restaurados ${n} turnos.`);
+        render();
       } catch (err) {
         zona.querySelector('#msg-imp').textContent = err.message;
       }

@@ -108,11 +108,22 @@ export function crearAlmacen(storage) {
   }
 
   function cargarAjustes() {
-    return { ...AJUSTES_POR_DEFECTO, ...leer(CLAVE_AJUSTES, {}) };
+    const guardado = leer(CLAVE_AJUSTES, {});
+    const ajustes = { ...AJUSTES_POR_DEFECTO, ...guardado };
+    if (guardado.cierres) {
+      // Los periodos que publique una versión nueva se añaden a los guardados;
+      // `cierresVistos` evita que vuelva uno que se quitó a mano.
+      const desde = [[...guardado.cierres].sort().at(-1), guardado.cierresVistos ?? ''].sort().at(-1);
+      ajustes.cierres = [...guardado.cierres, ...AJUSTES_POR_DEFECTO.cierres.filter((f) => f > desde)];
+    }
+    return ajustes;
   }
 
   function guardarAjustes(ajustes) {
-    escribir(CLAVE_AJUSTES, { ...AJUSTES_POR_DEFECTO, ...ajustes });
+    const cambios = Object.fromEntries(Object.entries(ajustes).filter(([k, v]) => k !== 'cierresVistos'
+      && JSON.stringify(v) !== JSON.stringify(AJUSTES_POR_DEFECTO[k])));
+    if (cambios.cierres) cambios.cierresVistos = AJUSTES_POR_DEFECTO.cierres.at(-1);
+    escribir(CLAVE_AJUSTES, cambios);
   }
 
   function exportar() {

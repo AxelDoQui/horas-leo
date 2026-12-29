@@ -168,3 +168,19 @@ test('importar con ajustes rotos lanza error y no cambia nada', () => {
   }
   assert.equal(a.listarTurnos().length, 1);
 });
+
+test('solo se guarda lo cambiado y los cierres nuevos llegan a lo ya guardado', () => {
+  const m = new Map();
+  const a = crearAlmacen({ getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) });
+  const guardado = () => JSON.parse(m.get('horas.ajustes'));
+  a.guardarAjustes({ ...a.cargarAjustes(), irpfPct: 2 });
+  assert.deepEqual(guardado(), { irpfPct: 2 });
+
+  // Guardado por una versión anterior, con menos cierres que los de fábrica.
+  m.set('horas.ajustes', JSON.stringify({ cierres: ['2026-10-26', '2026-11-23'] }));
+  assert.deepEqual(a.cargarAjustes().cierres, ['2026-10-26', '2026-11-23', '2026-12-21']);
+
+  // Quitar a mano el último periodo no lo hace volver.
+  a.guardarAjustes({ ...a.cargarAjustes(), cierres: ['2026-10-26', '2026-11-23'] });
+  assert.deepEqual(a.cargarAjustes().cierres, ['2026-10-26', '2026-11-23']);
+});

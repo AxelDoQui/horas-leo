@@ -414,3 +414,12 @@ test('nocturnidad en dos tramos: 22–00 a 0,477 € y 00–06 a 2,385 €, como
   assert.deepEqual([e.horasNocturnas, e.horasMadrugada], [18.5, 3]);
   assert.deepEqual([e.nocturnidad, e.nocturnidad2], [7.39, 7.16]);
 });
+
+test('seis turnos de 4 h 10 min son 25 h justas, sin extra por redondeo', () => {
+  const turnos = [2, 3, 4, 5, 6, 7].map((d) => ({
+    fecha: `2026-11-0${d}`, asignadoEntrada: '10:00', asignadoSalida: '14:10', realEntrada: '10:00', realSalida: '14:10',
+  }));
+  const e = estimarNomina(turnos, { ...AJ, topeSemanal: 25 });
+  assert.equal(e.horasExtra, 0);
+  assert.equal(e.horasOrdinarias, 25);
+});

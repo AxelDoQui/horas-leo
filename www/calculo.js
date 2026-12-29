@@ -52,12 +52,13 @@ export function calcularTurno(t) {
   const real = intervalo(t.fecha, t.realEntrada, t.realSalida);
   const asignadas = (asig.fin - asig.ini) / HORA;
   const trabajadas = (real.fin - real.ini) / HORA;
+  // Sin redondear: redondear cada turno inventa extra (6 × 4 h 10 min darían 25,02 h).
   return {
-    asignadas: redondear(asignadas),
-    trabajadas: redondear(trabajadas),
-    nocturnas: redondear(horasNocturnas(real)),
-    madrugada: redondear(horasMadrugada(real)), // parte de las nocturnas
-    diferencia: redondear(trabajadas - asignadas),
+    asignadas,
+    trabajadas,
+    nocturnas: horasNocturnas(real),
+    madrugada: horasMadrugada(real), // parte de las nocturnas
+    diferencia: (real.fin - real.ini - (asig.fin - asig.ini)) / HORA,
   };
 }
 
@@ -124,15 +125,16 @@ export function validarJornadas(lista) {
 // diferencia, extra, ordinarias }.
 export function detallarTurnos(turnos, topes) {
   const detalle = new Map();
-  const acumulado = new Map(); // lunes de la semana → horas ya trabajadas
+  const acumulado = new Map(); // lunes de la semana → minutos ya trabajados (enteros: suman exacto)
   const orden = turnos.slice().sort((a, b) => (a.fecha + a.realEntrada).localeCompare(b.fecha + b.realEntrada));
   for (const t of orden) {
     const c = calcularTurno(t);
     const semana = semanaDe(t.fecha).desde;
-    const despues = (acumulado.get(semana) || 0) + c.trabajadas;
+    const minutos = Math.round(c.trabajadas * 60);
+    const despues = (acumulado.get(semana) || 0) + minutos;
     acumulado.set(semana, despues);
-    const extra = Math.min(c.trabajadas, Math.max(0, despues - topeDeFecha(semana, topes)));
-    detalle.set(t, { ...c, extra: redondear(extra), ordinarias: redondear(c.trabajadas - extra) });
+    const extra = Math.min(minutos, Math.max(0, despues - topeDeFecha(semana, topes) * 60));
+    detalle.set(t, { ...c, extra: extra / 60, ordinarias: (minutos - extra) / 60 });
   }
   return detalle;
 }
@@ -186,9 +188,9 @@ export function estimarNomina(turnos, ajustes, todos = turnos, periodo = null) {
   const pagas = 2 * redondear(base / 12);
   // Cada línea se redondea por separado, como en la nómina (antes a 4 decimales: 3 × 2,385 da 7,1549999…).
   const linea = (n) => redondear(redondear(n, 4));
-  const pExtra = linea(extra * ajustes.precioExtra);
-  const pNocturna = linea((nocturnas - madrugada) * ajustes.precioNocturna);
-  const pMadrugada = linea(madrugada * ajustes.precioNocturna2);
+  const pExtra = linea(redondear(extra) * ajustes.precioExtra);
+  const pNocturna = linea(redondear(nocturnas - madrugada) * ajustes.precioNocturna);
+  const pMadrugada = linea(redondear(madrugada) * ajustes.precioNocturna2);
   const bruto = base + pagas + pExtra + pNocturna + pMadrugada;
   const descuentos = (bruto * ajustes.descuentosPct) / 100;
   const irpf = (bruto * ajustes.irpfPct) / 100;
@@ -266,10 +268,10 @@ export function validarTurno(t) {
 
   const c = calcularTurno(t);
   if (c.asignadas > 12) {
-    avisos.push(`El turno asignado dura ${c.asignadas} h. Si la salida es al día siguiente está bien; si no, revisa la hora.`);
+    avisos.push(`El turno asignado dura ${redondear(c.asignadas)} h. Si la salida es al día siguiente está bien; si no, revisa la hora.`);
   }
   if (c.trabajadas > 12) {
-    avisos.push(`El turno real dura ${c.trabajadas} h. Si la salida es al día siguiente está bien; si no, revisa la hora.`);
+    avisos.push(`El turno real dura ${redondear(c.trabajadas)} h. Si la salida es al día siguiente está bien; si no, revisa la hora.`);
   }
   return { errores, avisos };
 }
