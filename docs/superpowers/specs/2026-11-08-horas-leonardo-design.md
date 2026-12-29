@@ -165,3 +165,8 @@ Pendiente de confirmar: si un mes de 31 días paga 30 o 31, y cuántas complemen
 
 Convenio de Marcas de Restauración Moderna: de 22:00 a 00:00, 5 % de la hora (0,477 €); de 00:00 a
 06:00, 25 % (2,385 €). La noche acaba a las 06:00, no a las 07:00.
+
+## Subidas de precios (1.4.5)
+
+Los precios de hora extra y nocturnidad pueden tener cambios con fecha «desde» (`cambiosPrecios`).
+Cada turno se paga con los vigentes en su fecha; los campos de arriba valen hasta el primer cambio.

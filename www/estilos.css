@@ -48,15 +48,12 @@ main { padding: 0 16px; max-width: 640px; margin: 0 auto; }
 .cabecera b { display: inline-block; }
 .cabecera b::first-letter { text-transform: uppercase; }
 button { font: inherit; color: inherit; }
-.icono, .pestana, .primario, .secundario, .peligro {
+.icono, .primario, .secundario, .peligro {
   border: 1px solid var(--borde); background: var(--tarjeta);
   border-radius: 10px; padding: 10px 14px; min-height: 44px;
 }
 .primario { background: var(--acento); border-color: var(--acento); color: #fff; }
 .peligro { color: var(--menos); }
-.pestanas { display: flex; gap: 8px; }
-.pestana { flex: 1; }
-.pestana.activo { border-color: var(--acento); color: var(--acento); font-weight: 600; }
 ul { list-style: none; padding: 0; margin: 0; }
 .fila {
   width: 100%; text-align: left; display: grid; gap: 2px;

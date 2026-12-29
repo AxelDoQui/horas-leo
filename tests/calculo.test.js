@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   intervalo, calcularTurno, horasNocturnas, detallarTurnos,
   sumarDias, semanaDe, topeDeFecha, validarJornadas, diasEntre,
-  estimarNomina, periodosDelMes, filtrarPeriodo, horasDelAnio, validarTurno, numero,
+  estimarNomina, mesDeNomina, validarCambiosPrecios, filtrarPeriodo, horasDelAnio, validarTurno, numero,
   cruzaMedianoche, tramosSolapan, periodosCierre, periodoCierreDe, validarCierres,
   precioDiaDe, salarioBase,
 } from '../www/calculo.js';
@@ -185,7 +185,7 @@ test('validarJornadas: acepta una lista correcta y rechaza las malas', () => {
 
 const AJ = {
   precioExtra: 9.54, precioNocturna: 0.48, precioNocturna2: 0.48,
-  descuentosPct: 6.5, irpfPct: 0, limiteAnual: 896, topeSemanal: 25,
+  descuentosPct: 6.5, irpfPct: 0, limiteAnual: 896, jornadas: [{ desde: '2000-01-01', horas: 25 }],
 };
 
 test('estimarNomina: 7 h trabajadas con 1 h nocturna, dentro del tope', () => {
@@ -205,7 +205,7 @@ test('estimarNomina: 7 h trabajadas con 1 h nocturna, dentro del tope', () => {
 });
 
 test('estimarNomina: con tope de 5 h, 2 de las 7 h son extra', () => {
-  const e = estimarNomina([turno('16:00', '20:00', '16:00', '23:00')], { ...AJ, topeSemanal: 5 });
+  const e = estimarNomina([turno('16:00', '20:00', '16:00', '23:00')], { ...AJ, jornadas: [{ desde: '2000-01-01', horas: 5 }] });
   assert.equal(e.horasOrdinarias, 5);
   assert.equal(e.horasExtra, 2);
   assert.equal(e.extra, 19.08); // 2 × 9,54
@@ -230,17 +230,15 @@ test('estimarNomina: sin turnos todo es cero', () => {
 
 test('estimarNomina: aplica el IRPF si se configura', () => {
   // Tope 0: las 4 h son extra (4 × 9,54 = 38,16).
-  const e = estimarNomina([turno('16:00', '20:00', '16:00', '20:00')], { ...AJ, topeSemanal: 0, irpfPct: 2 });
+  const e = estimarNomina([turno('16:00', '20:00', '16:00', '20:00')], { ...AJ, jornadas: [{ desde: '2000-01-01', horas: 0 }], irpfPct: 2 });
   assert.equal(e.bruto, 38.16);
   assert.equal(e.irpf, 0.76); // 2 % de 38,16 = 0,7632
 });
 
-test('periodosDelMes: octubre y febrero', () => {
-  const oct = periodosDelMes(2026, 10);
-  assert.deepEqual(oct.mes, { desde: '2026-10-01', hasta: '2026-10-31' });
-  assert.deepEqual(oct.q1, { desde: '2026-10-01', hasta: '2026-10-15' });
-  assert.deepEqual(oct.q2, { desde: '2026-10-16', hasta: '2026-10-31' });
-  assert.equal(periodosDelMes(2026, 2).mes.hasta, '2026-02-28');
+test('mesDeNomina: el salario base es del mes natural en que acaba el cierre', () => {
+  assert.deepEqual(mesDeNomina({ desde: '2026-09-21', hasta: '2026-10-25' }), { desde: '2026-10-01', hasta: '2026-10-31' });
+  assert.deepEqual(mesDeNomina({ desde: '2026-12-21', hasta: '2027-01-17' }), { desde: '2027-01-01', hasta: '2027-01-31' });
+  assert.equal(mesDeNomina({ hasta: '2027-02-14' }).hasta, '2027-02-28');
 });
 
 test('filtrarPeriodo: incluye los extremos', () => {
@@ -387,7 +385,7 @@ test('nómina de un mes: base por mes natural y dos pagas extra prorrateadas (ci
     precioExtra: 9.54, precioNocturna: 0.48, precioNocturna2: 0.48, descuentosPct: 6.5, irpfPct: 0,
     jornadas: [{ desde: '2026-10-02', horas: 20, precioDia: 20.35 }, { desde: '2026-10-19', horas: 25, precioDia: 25.4375 }],
   };
-  const e = estimarNomina([], ajustes, [], periodosDelMes(2026, 10).mes);
+  const e = estimarNomina([], ajustes, [], mesDeNomina({ hasta: '2026-10-25' }));
   assert.equal(e.diasBase, 30);
   assert.equal(e.base, 676.64);
   assert.equal(e.pagas, 112.78);
@@ -409,7 +407,7 @@ test('nocturnidad en dos tramos: 22–00 a 0,477 € y 00–06 a 2,385 €, como
   const noches = [...Array(3)].map((_, i) => ({ ...turno('22:00', '01:00', '22:00', '01:00'), fecha: `2026-11-0${i + 2}` }));
   const cortas = [...Array(4)].map((_, i) => ({ ...turno('21:00', '00:00', '21:00', '00:00'), fecha: `2026-11-1${i}` }));
   const media = { ...turno('21:00', '23:30', '21:00', '23:30'), fecha: '2026-11-20' };
-  const ajustes = { ...AJ, precioNocturna: 0.477, precioNocturna2: 2.385, topeSemanal: 100 };
+  const ajustes = { ...AJ, precioNocturna: 0.477, precioNocturna2: 2.385, jornadas: [{ desde: '2000-01-01', horas: 100 }] };
   const e = estimarNomina([...noches, ...cortas, media], ajustes);
   assert.deepEqual([e.horasNocturnas, e.horasMadrugada], [18.5, 3]);
   assert.deepEqual([e.nocturnidad, e.nocturnidad2], [7.39, 7.16]);
@@ -419,7 +417,22 @@ test('seis turnos de 4 h 10 min son 25 h justas, sin extra por redondeo', () => 
   const turnos = [2, 3, 4, 5, 6, 7].map((d) => ({
     fecha: `2026-11-0${d}`, asignadoEntrada: '10:00', asignadoSalida: '14:10', realEntrada: '10:00', realSalida: '14:10',
   }));
-  const e = estimarNomina(turnos, { ...AJ, topeSemanal: 25 });
+  const e = estimarNomina(turnos, { ...AJ, jornadas: [{ desde: '2000-01-01', horas: 25 }] });
   assert.equal(e.horasExtra, 0);
   assert.equal(e.horasOrdinarias, 25);
+});
+
+test('un cambio de precios con fecha no toca los turnos anteriores', () => {
+  const viejo = { ...turno('22:00', '23:00', '22:00', '23:00'), fecha: '2026-12-31' };
+  const nuevo = { ...viejo, fecha: '2027-01-01' };
+  const ajustes = {
+    ...AJ, jornadas: [{ desde: '2000-01-01', horas: 0 }],
+    cambiosPrecios: [{ desde: '2027-01-01', precioExtra: 10, precioNocturna: 0.5, precioNocturna2: 2.5 }],
+  };
+  assert.equal(estimarNomina([viejo], ajustes).extra, 9.54);
+  const e = estimarNomina([viejo, nuevo], ajustes);
+  assert.equal(e.extra, 19.54);
+  assert.equal(e.nocturnidad, 0.98);
+  assert.match(validarCambiosPrecios([{ desde: '', precioExtra: 1, precioNocturna: 1, precioNocturna2: 1 }]), /fecha/);
+  assert.match(validarCambiosPrecios([{ desde: '2027-01-01', precioExtra: NaN, precioNocturna: 1, precioNocturna2: 1 }]), /precios/);
 });

@@ -1,7 +1,7 @@
 import {
   calcularTurno, detallarTurnos, estimarNomina, filtrarPeriodo, horasDelAnio,
   validarTurno, precioDiaDe, semanaDe, sumarDias, topeDeFecha, validarJornadas, diasEntre,
-  cruzaMedianoche, redondear, tramosSolapan, periodosDelMes, periodosCierre, periodoCierreDe, validarCierres, numero,
+  cruzaMedianoche, redondear, tramosSolapan, mesDeNomina, validarCambiosPrecios, periodosCierre, periodoCierreDe, validarCierres, numero,
 } from './calculo.js';
 import { crearAlmacen } from './almacen.js';
 import { pedirHora } from './selector-hora.js';
@@ -361,10 +361,9 @@ function vistaMes(el) {
   const { periodos, actual } = periodoVisto(ajustes);
   if (!actual) { el.innerHTML = AVISO_SIN_PERIODO(); return; }
   const turnos = filtrarPeriodo(todos, actual.desde, actual.hasta);
-  // Como en la nómina: el salario base es del mes natural en que acaba el cierre; las horas, del cierre.
+  // El salario base es del mes (ver mesDeNomina); las horas, del cierre.
   // shortcut: si dos periodos provisionales acaban en el mismo mes, ambos cuentan su base; se arregla al añadir el calendario real.
-  const [a, m] = actual.hasta.split('-').map(Number);
-  const est = estimarNomina(turnos, ajustes, todos, periodosDelMes(a, m).mes);
+  const est = estimarNomina(turnos, ajustes, todos, mesDeNomina(actual));
   const mes = fechaUTC(actual.hasta).toLocaleDateString('es-ES', { month: 'long', timeZone: 'UTC' });
   const filas = turnos.map((t) => filaTurno(t, detalle.get(t))).join('');
   el.innerHTML = `
@@ -616,17 +615,31 @@ function filaJornada(j) {
   </div>`;
 }
 
+function filaPrecios(c) {
+  const campo = ([clave, texto]) => `<label style="grid-column:1/-1">${esc(texto)}
+    <input type="number" name="${clave}" step="0.001" min="0" inputmode="decimal" value="${esc(c[clave])}"></label>`;
+  return `<div class="rejilla jornada">
+    <label style="grid-column:1/-1">Desde <input type="date" name="pdesde" value="${esc(c.desde)}"></label>
+    ${CAMPOS_AJUSTES.slice(0, 3).map(campo).join('')}
+    <button type="button" class="peligro quitar-p" style="grid-column:1/-1">Quitar</button>
+  </div>`;
+}
+
 function vistaAjustes(el) {
   $('#titulo').textContent = 'Ajustes';
   const ajustes = almacen.cargarAjustes();
   const campos = CAMPOS_AJUSTES.map(([clave, texto]) => `
     <label>${esc(texto)}
-      <input type="number" name="${clave}" step="0.01" min="0" inputmode="decimal" value="${ajustes[clave]}">
+      <input type="number" name="${clave}" step="0.001" min="0" inputmode="decimal" value="${ajustes[clave]}">
     </label>`).join('');
 
   el.innerHTML = `
     <form id="form-aj" class="tarjeta" novalidate>
       ${campos}
+      <h2>Subidas de precios</h2>
+      <p class="nota">Si suben los precios, no cambies los de arriba: añade aquí la fecha desde la que valen los nuevos y los meses anteriores no se tocan.</p>
+      <div id="precios">${ajustes.cambiosPrecios.map(filaPrecios).join('')}</div>
+      <div class="acciones"><button type="button" class="secundario" id="mas-precios">+ Añadir subida de precios</button></div>
       <h2>Jornada semanal</h2>
       <p class="nota">Horas ordinarias por semana (lunes a domingo). Lo que pasa de ahí cuenta como extra. Cada semana usa la jornada vigente el lunes. Añade una fila cuando cambie el contrato.</p>
       <div id="jornadas">${ajustes.jornadas.map(filaJornada).join('')}</div>
@@ -657,6 +670,16 @@ function vistaAjustes(el) {
       <div id="copia"></div>
     </div>
     <p class="nota" style="text-align:center">Horas Leo · versión ${esc(VERSION)}</p>`;
+
+  const precios = el.querySelector('#precios');
+  precios.addEventListener('click', (e) => {
+    if (e.target.classList.contains('quitar-p')) e.target.closest('.jornada').remove();
+  });
+  el.querySelector('#mas-precios').onclick = () => {
+    const actuales = Object.fromEntries(CAMPOS_AJUSTES.slice(0, 3)
+      .map(([clave]) => [clave, el.querySelector(`#form-aj [name=${clave}]`).value]));
+    precios.insertAdjacentHTML('beforeend', filaPrecios({ desde: hoyISO(), ...actuales }));
+  };
 
   const contenedor = el.querySelector('#jornadas');
   contenedor.addEventListener('click', (e) => {
@@ -713,6 +736,14 @@ function vistaAjustes(el) {
     const errorJornadas = validarJornadas(jornadas);
     if (errorJornadas) { $('#msg-aj').textContent = errorJornadas; return; }
     const nuevos = { jornadas: jornadas.sort((a, b) => a.desde.localeCompare(b.desde)) };
+    nuevos.cambiosPrecios = [...precios.querySelectorAll('.jornada')].map((fila) => ({
+      desde: fila.querySelector('[name=pdesde]').value,
+      ...Object.fromEntries(CAMPOS_AJUSTES.slice(0, 3)
+        .map(([clave]) => [clave, numero(fila.querySelector(`[name=${clave}]`).value)])),
+    })).sort((a, b) => a.desde.localeCompare(b.desde));
+    const errorPrecios = validarCambiosPrecios(nuevos.cambiosPrecios);
+    if (errorPrecios) { $('#msg-aj').textContent = errorPrecios; return; }
+    // Las filas de subidas repiten estos nombres, pero van después: f.get() coge el campo de arriba.
     for (const [clave] of CAMPOS_AJUSTES) {
       const n = numero(f.get(clave));
       if (!Number.isFinite(n) || n < 0) { $('#msg-aj').textContent = 'Revisa los números: no pueden quedar vacíos y tienen que ser cero o más.'; return; }

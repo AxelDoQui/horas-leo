@@ -1,6 +1,6 @@
 // Guardado en el móvil (localStorage). Recibe el «storage» para poder probarlo
 // con uno falso y no depender del navegador.
-import { validarTurno, validarJornadas, validarCierres } from './calculo.js';
+import { validarTurno, validarJornadas, validarCierres, validarCambiosPrecios } from './calculo.js';
 
 const CLAVE_TURNOS = 'horas.turnos';
 const CLAVE_AJUSTES = 'horas.ajustes';
@@ -23,6 +23,8 @@ export const AJUSTES_POR_DEFECTO = {
     { desde: '2026-10-02', horas: 20, precioDia: 20.35 },
     { desde: '2026-10-19', horas: 25, precioDia: 25.4375 },
   ],
+  // Subidas de precios: [{ desde, precioExtra, precioNocturna, precioNocturna2 }].
+  cambiosPrecios: [],
   // Inicio (lunes) de cada periodo de cierre de nóminas, del calendario «Horas complementarias,
   // periodo cierre nóminas 2026» de la empresa. Cada periodo son 4 o 5 semanas enteras.
   cierres: [
@@ -38,7 +40,8 @@ function ajustesValidos(ajustes) {
   const numeros = ['precioExtra', 'precioNocturna', 'precioNocturna2', 'descuentosPct', 'irpfPct', 'limiteAnual'];
   return numeros.every((k) => Number.isFinite(a[k]) && a[k] >= 0)
     && Array.isArray(a.jornadas) && a.jornadas.every(Boolean) && !validarJornadas(a.jornadas)
-    && Array.isArray(a.cierres) && !validarCierres(a.cierres);
+    && Array.isArray(a.cierres) && !validarCierres(a.cierres)
+    && !validarCambiosPrecios(a.cambiosPrecios);
 }
 
 const nuevoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);

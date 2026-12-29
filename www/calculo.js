@@ -114,6 +114,28 @@ export function validarJornadas(lista) {
   return '';
 }
 
+// ---- Precios ----
+
+// Precios vigentes en una fecha: los de Ajustes, o el último cambio con fecha ya en vigor.
+function preciosDe(fecha, ajustes) {
+  return (ajustes.cambiosPrecios ?? []).filter((c) => c.desde <= fecha)
+    .sort((a, b) => a.desde.localeCompare(b.desde)).pop() ?? ajustes;
+}
+
+export function validarCambiosPrecios(lista) {
+  if (!Array.isArray(lista)) return 'Los cambios de precios están dañados.';
+  const vistas = new Set();
+  for (const c of lista) {
+    if (!RE_FECHA.test(c?.desde || '')) return 'Falta la fecha de un cambio de precios.';
+    if (![c.precioExtra, c.precioNocturna, c.precioNocturna2].every((n) => Number.isFinite(n) && n >= 0)) {
+      return 'Revisa los precios del cambio: no pueden quedar vacíos y tienen que ser cero o más.';
+    }
+    if (vistas.has(c.desde)) return 'Hay dos cambios de precios con la misma fecha.';
+    vistas.add(c.desde);
+  }
+  return '';
+}
+
 // ---- Tope semanal ----
 
 // Reparte las horas de cada turno en ordinarias y extra (complementarias).
@@ -168,29 +190,40 @@ export function salarioBase(periodo, jornadas) {
 }
 
 export function estimarNomina(turnos, ajustes, todos = turnos, periodo = null) {
-  const topes = ajustes.jornadas ?? ajustes.topeSemanal;
-  const detalle = detallarTurnos(todos, topes);
+  const detalle = detallarTurnos(todos, ajustes.jornadas);
+  const porPrecio = new Map(); // precios vigentes → horas que se pagan con ellos
   let asignadas = 0;
   let ordinarias = 0;
   let extra = 0;
   let nocturnas = 0;
   let madrugada = 0;
   for (const t of turnos) {
-    const c = detalle.get(t) || detallarTurnos([t], topes).get(t);
+    const c = detalle.get(t) || detallarTurnos([t], ajustes.jornadas).get(t);
     asignadas += c.asignadas;
     ordinarias += c.ordinarias;
     extra += c.extra;
     nocturnas += c.nocturnas;
     madrugada += c.madrugada;
+    const precios = preciosDe(t.fecha, ajustes);
+    const g = porPrecio.get(precios) || { extra: 0, noche: 0, madrugada: 0 };
+    g.extra += c.extra;
+    g.noche += c.nocturnas - c.madrugada;
+    g.madrugada += c.madrugada;
+    porPrecio.set(precios, g);
   }
   const { importe: base, dias: diasBase } = periodo ? salarioBase(periodo, ajustes.jornadas) : { importe: 0, dias: 0 };
   // Pagas de verano y diciembre, prorrateadas cada mes: cada una es 1/12 del salario base.
   const pagas = 2 * redondear(base / 12);
   // Cada línea se redondea por separado, como en la nómina (antes a 4 decimales: 3 × 2,385 da 7,1549999…).
   const linea = (n) => redondear(redondear(n, 4));
-  const pExtra = linea(redondear(extra) * ajustes.precioExtra);
-  const pNocturna = linea(redondear(nocturnas - madrugada) * ajustes.precioNocturna);
-  const pMadrugada = linea(redondear(madrugada) * ajustes.precioNocturna2);
+  let pExtra = 0;
+  let pNocturna = 0;
+  let pMadrugada = 0;
+  for (const [precios, g] of porPrecio) {
+    pExtra += linea(redondear(g.extra) * precios.precioExtra);
+    pNocturna += linea(redondear(g.noche) * precios.precioNocturna);
+    pMadrugada += linea(redondear(g.madrugada) * precios.precioNocturna2);
+  }
   const bruto = base + pagas + pExtra + pNocturna + pMadrugada;
   const descuentos = (bruto * ajustes.descuentosPct) / 100;
   const irpf = (bruto * ajustes.irpfPct) / 100;
@@ -204,8 +237,8 @@ export function estimarNomina(turnos, ajustes, todos = turnos, periodo = null) {
     base: redondear(base),
     pagas: redondear(pagas),
     extra: redondear(pExtra),
-    nocturnidad: pNocturna,
-    nocturnidad2: pMadrugada,
+    nocturnidad: redondear(pNocturna),
+    nocturnidad2: redondear(pMadrugada),
     bruto: redondear(bruto),
     descuentos: redondear(descuentos),
     irpf: redondear(irpf),
@@ -215,14 +248,11 @@ export function estimarNomina(turnos, ajustes, todos = turnos, periodo = null) {
 
 // ---- Periodos ----
 
-export function periodosDelMes(anio, mes) {
-  const ultimo = new Date(Date.UTC(anio, mes, 0)).getUTCDate();
+// Como en la nómina: el salario base es del mes natural en que acaba el cierre.
+export function mesDeNomina({ hasta }) {
+  const [anio, mes] = hasta.split('-').map(Number);
   const p = `${anio}-${dos(mes)}`;
-  return {
-    mes: { desde: `${p}-01`, hasta: `${p}-${dos(ultimo)}` },
-    q1: { desde: `${p}-01`, hasta: `${p}-15` },
-    q2: { desde: `${p}-16`, hasta: `${p}-${dos(ultimo)}` },
-  };
+  return { desde: `${p}-01`, hasta: `${p}-${dos(new Date(Date.UTC(anio, mes, 0)).getUTCDate())}` };
 }
 
 export function filtrarPeriodo(turnos, desde, hasta) {
