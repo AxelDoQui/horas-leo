@@ -160,3 +160,8 @@ Sustituye a «todos los días del periodo» de la 1.4.0 en la vista Mes:
 - La vista Semana usa los días de la semana, con sus pagas extra.
 
 Pendiente de confirmar: si un mes de 31 días paga 30 o 31, y cuántas complementarias cuenta la empresa cuando hay festivos.
+
+## Nocturnidad en dos tramos (1.4.3)
+
+Convenio de Marcas de Restauración Moderna: de 22:00 a 00:00, 5 % de la hora (0,477 €); de 00:00 a
+06:00, 25 % (2,385 €). La noche acaba a las 06:00, no a las 07:00.

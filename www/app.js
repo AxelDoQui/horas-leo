@@ -168,6 +168,7 @@ function tarjetaHoras(est) {
       <tr><td>Ordinarias</td><td>${horas(est.horasOrdinarias)}</td></tr>
       <tr><td>Extra (pasan del tope semanal)</td><td>${horas(est.horasExtra)}</td></tr>
       <tr><td>Nocturnas</td><td>${horas(est.horasNocturnas)}</td></tr>
+      <tr><td>De ellas, después de las 00:00</td><td>${horas(est.horasMadrugada)}</td></tr>
     </table>
   </div>`;
 }
@@ -179,7 +180,8 @@ function tarjetaEstimacion(est, mes = '') {
       <tr><td>Salario base (${est.diasBase} días${mes && ` de ${mes}`})</td><td>${euros(est.base)}</td></tr>
       <tr><td>Pagas extra prorrateadas</td><td>${euros(est.pagas)}</td></tr>
       <tr><td>Horas extra</td><td>${euros(est.extra)}</td></tr>
-      <tr><td>Nocturnidad</td><td>${euros(est.nocturnidad)}</td></tr>
+      <tr><td>Nocturnidad 22–00 h</td><td>${euros(est.nocturnidad)}</td></tr>
+      <tr><td>Nocturnidad 00–06 h</td><td>${euros(est.nocturnidad2)}</td></tr>
       <tr class="total"><td>Bruto</td><td>${euros(est.bruto)}</td></tr>
       <tr><td>Descuentos</td><td>${resta(est.descuentos)}</td></tr>
       <tr><td>IRPF</td><td>${resta(est.irpf)}</td></tr>
@@ -590,7 +592,8 @@ function vistaAnual(el) {
 
 const CAMPOS_AJUSTES = [
   ['precioExtra', 'Precio hora extra / complementaria (€)'],
-  ['precioNocturna', 'Plus por hora nocturna (€)'],
+  ['precioNocturna', 'Plus por hora nocturna de 22:00 a 00:00 (€)'],
+  ['precioNocturna2', 'Plus por hora nocturna de 00:00 a 06:00 (€)'],
   ['descuentosPct', 'Descuentos de Seguridad Social (%)'],
   ['irpfPct', 'IRPF (%)'],
   ['limiteAnual', 'Límite anual de horas'],

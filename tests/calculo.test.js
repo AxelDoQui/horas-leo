@@ -26,7 +26,7 @@ test('intervalo: si la salida es anterior cruza la medianoche', () => {
 
 test('turno cumplido tal cual: sin diferencia ni nocturnas', () => {
   const c = calcularTurno(turno('16:00', '20:00', '16:00', '20:00'));
-  assert.deepEqual(c, { asignadas: 4, trabajadas: 4, nocturnas: 0, diferencia: 0 });
+  assert.deepEqual(c, { asignadas: 4, trabajadas: 4, nocturnas: 0, madrugada: 0, diferencia: 0 });
 });
 
 test('se queda 1,5 h más de lo asignado: trabaja 5,5 h y la diferencia es +1,5', () => {
@@ -47,10 +47,10 @@ test('turno de noche 22:00-06:00: 8 h, todas nocturnas', () => {
   assert.equal(c.nocturnas, 8);
 });
 
-test('noche con más horas: real 21:00-06:30 → 9,5 trabajadas y 8,5 nocturnas', () => {
+test('noche con más horas: real 21:00-06:30 → 9,5 trabajadas y 8 nocturnas', () => {
   const c = calcularTurno(turno('22:00', '06:00', '21:00', '06:30'));
   assert.equal(c.trabajadas, 9.5);
-  assert.equal(c.nocturnas, 8.5);
+  assert.equal(c.nocturnas, 8);
 });
 
 test('nocturnas: 20:00-23:00 tiene 1 h nocturna', () => {
@@ -58,9 +58,9 @@ test('nocturnas: 20:00-23:00 tiene 1 h nocturna', () => {
   assert.equal(horasNocturnas(iv), 1);
 });
 
-test('nocturnas: 05:00-09:00 tiene 2 h nocturnas (hasta las 07:00)', () => {
+test('nocturnas: 05:00-09:00 tiene 1 h nocturna (hasta las 06:00)', () => {
   const iv = intervalo('2026-10-05', '05:00', '09:00');
-  assert.equal(horasNocturnas(iv), 2);
+  assert.equal(horasNocturnas(iv), 1);
 });
 
 test('nocturnas: turno de tarde 14:00-22:00 no tiene ninguna', () => {
@@ -184,7 +184,7 @@ test('validarJornadas: acepta una lista correcta y rechaza las malas', () => {
 // ---- Nómina ----
 
 const AJ = {
-  precioExtra: 9.54, precioNocturna: 0.48,
+  precioExtra: 9.54, precioNocturna: 0.48, precioNocturna2: 0.48,
   descuentosPct: 6.5, irpfPct: 0, limiteAnual: 896, topeSemanal: 25,
 };
 
@@ -384,7 +384,7 @@ test('numero: un campo vacío no es un cero', () => {
 
 test('nómina de un mes: base por mes natural y dos pagas extra prorrateadas (cifras de octubre)', () => {
   const ajustes = {
-    precioExtra: 9.54, precioNocturna: 0.48, descuentosPct: 6.5, irpfPct: 0,
+    precioExtra: 9.54, precioNocturna: 0.48, precioNocturna2: 0.48, descuentosPct: 6.5, irpfPct: 0,
     jornadas: [{ desde: '2026-10-02', horas: 20, precioDia: 20.35 }, { desde: '2026-10-19', horas: 25, precioDia: 25.4375 }],
   };
   const e = estimarNomina([], ajustes, [], periodosDelMes(2026, 10).mes);
@@ -398,4 +398,19 @@ test('horasDelAnio: con fecha tope no cuenta los turnos que aún no han llegado'
   const t = [turno('16:00', '20:00', '16:00', '20:00')];
   assert.equal(horasDelAnio(t, 2026, t[0].fecha), 4);
   assert.equal(horasDelAnio(t, 2026, '2026-01-01'), 0);
+});
+
+test('nocturnidad en dos tramos: 22–00 a 0,477 € y 00–06 a 2,385 €, como la nómina de noviembre', () => {
+  const t = turno('22:00', '02:00', '22:00', '02:00');
+  const c = calcularTurno(t);
+  assert.deepEqual([c.nocturnas, c.madrugada], [4, 2]);
+  assert.equal(calcularTurno(turno('05:00', '09:00', '05:00', '09:00')).madrugada, 1); // la noche acaba a las 06:00
+  // 15,5 h del primer tramo y 3 h del segundo: 7,39 € y 7,16 €
+  const noches = [...Array(3)].map((_, i) => ({ ...turno('22:00', '01:00', '22:00', '01:00'), fecha: `2026-11-0${i + 2}` }));
+  const cortas = [...Array(4)].map((_, i) => ({ ...turno('21:00', '00:00', '21:00', '00:00'), fecha: `2026-11-1${i}` }));
+  const media = { ...turno('21:00', '23:30', '21:00', '23:30'), fecha: '2026-11-20' };
+  const ajustes = { ...AJ, precioNocturna: 0.477, precioNocturna2: 2.385, topeSemanal: 100 };
+  const e = estimarNomina([...noches, ...cortas, media], ajustes);
+  assert.deepEqual([e.horasNocturnas, e.horasMadrugada], [18.5, 3]);
+  assert.deepEqual([e.nocturnidad, e.nocturnidad2], [7.39, 7.16]);
 });

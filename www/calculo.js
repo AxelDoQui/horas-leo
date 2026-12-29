@@ -31,15 +31,19 @@ function solape(a, b) {
   return Math.max(0, Math.min(a.fin, b.fin) - Math.max(a.ini, b.ini));
 }
 
-// Horas del intervalo que caen entre las 22:00 y las 07:00 del día siguiente.
-export function horasNocturnas(iv) {
+// Horas del intervalo que caen en la franja [desde, hasta), contada desde las 00:00 de cada día.
+function horasEnFranja(iv, desde, hasta) {
   let total = 0;
   const medianoche = Math.floor(iv.ini / DIA) * DIA;
   for (let d = medianoche - DIA; d <= iv.fin; d += DIA) {
-    total += solape(iv, { ini: d + 22 * HORA, fin: d + DIA + 7 * HORA });
+    total += solape(iv, { ini: d + desde * HORA, fin: d + hasta * HORA });
   }
   return total / HORA;
 }
+
+// Noche según el convenio: de 22:00 a 06:00. De 00:00 a 06:00 («madrugada») se paga más.
+export const horasNocturnas = (iv) => horasEnFranja(iv, 22, 30);
+export const horasMadrugada = (iv) => horasEnFranja(iv, 0, 6);
 
 // Un turno por sí solo: asignadas, trabajadas, nocturnas y diferencia.
 // Las horas extra NO se calculan aquí: dependen de la semana (ver detallarTurnos).
@@ -52,6 +56,7 @@ export function calcularTurno(t) {
     asignadas: redondear(asignadas),
     trabajadas: redondear(trabajadas),
     nocturnas: redondear(horasNocturnas(real)),
+    madrugada: redondear(horasMadrugada(real)), // parte de las nocturnas
     diferencia: redondear(trabajadas - asignadas),
   };
 }
@@ -167,19 +172,24 @@ export function estimarNomina(turnos, ajustes, todos = turnos, periodo = null) {
   let ordinarias = 0;
   let extra = 0;
   let nocturnas = 0;
+  let madrugada = 0;
   for (const t of turnos) {
     const c = detalle.get(t) || detallarTurnos([t], topes).get(t);
     asignadas += c.asignadas;
     ordinarias += c.ordinarias;
     extra += c.extra;
     nocturnas += c.nocturnas;
+    madrugada += c.madrugada;
   }
   const { importe: base, dias: diasBase } = periodo ? salarioBase(periodo, ajustes.jornadas) : { importe: 0, dias: 0 };
   // Pagas de verano y diciembre, prorrateadas cada mes: cada una es 1/12 del salario base.
   const pagas = 2 * redondear(base / 12);
-  const pExtra = extra * ajustes.precioExtra;
-  const pNocturna = nocturnas * ajustes.precioNocturna;
-  const bruto = base + pagas + pExtra + pNocturna;
+  // Cada línea se redondea por separado, como en la nómina (antes a 4 decimales: 3 × 2,385 da 7,1549999…).
+  const linea = (n) => redondear(redondear(n, 4));
+  const pExtra = linea(extra * ajustes.precioExtra);
+  const pNocturna = linea((nocturnas - madrugada) * ajustes.precioNocturna);
+  const pMadrugada = linea(madrugada * ajustes.precioNocturna2);
+  const bruto = base + pagas + pExtra + pNocturna + pMadrugada;
   const descuentos = (bruto * ajustes.descuentosPct) / 100;
   const irpf = (bruto * ajustes.irpfPct) / 100;
   return {
@@ -187,11 +197,13 @@ export function estimarNomina(turnos, ajustes, todos = turnos, periodo = null) {
     horasOrdinarias: redondear(ordinarias),
     horasExtra: redondear(extra),
     horasNocturnas: redondear(nocturnas),
+    horasMadrugada: redondear(madrugada),
     diasBase,
     base: redondear(base),
     pagas: redondear(pagas),
     extra: redondear(pExtra),
-    nocturnidad: redondear(pNocturna),
+    nocturnidad: pNocturna,
+    nocturnidad2: pMadrugada,
     bruto: redondear(bruto),
     descuentos: redondear(descuentos),
     irpf: redondear(irpf),

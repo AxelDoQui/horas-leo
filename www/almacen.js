@@ -10,7 +10,8 @@ const RE_FECHA = /^\d{4}-\d{2}-\d{2}$/;
 
 export const AJUSTES_POR_DEFECTO = {
   precioExtra: 9.54,
-  precioNocturna: 0.48,
+  precioNocturna: 0.477, // 22:00–00:00: 5 % de la hora de 9,54 €
+  precioNocturna2: 2.385, // 00:00–06:00: 25 %
   descuentosPct: 6.5,
   irpfPct: 0,
   // 896 h/año era el contrato de 20 h/semana; con 25 h/semana (desde el 19/10/2026) son 1.120 h.
@@ -34,7 +35,7 @@ export const AJUSTES_POR_DEFECTO = {
 // Devuelve true si los ajustes (completados con los de por defecto) se pueden usar.
 function ajustesValidos(ajustes) {
   const a = { ...AJUSTES_POR_DEFECTO, ...ajustes };
-  const numeros = ['precioExtra', 'precioNocturna', 'descuentosPct', 'irpfPct', 'limiteAnual'];
+  const numeros = ['precioExtra', 'precioNocturna', 'precioNocturna2', 'descuentosPct', 'irpfPct', 'limiteAnual'];
   return numeros.every((k) => Number.isFinite(a[k]) && a[k] >= 0)
     && Array.isArray(a.jornadas) && a.jornadas.every(Boolean) && !validarJornadas(a.jornadas)
     && Array.isArray(a.cierres) && !validarCierres(a.cierres);
