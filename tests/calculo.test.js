@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   intervalo, calcularTurno, horasNocturnas, detallarTurnos,
   sumarDias, semanaDe, rejillaMes, topeDeFecha, validarJornadas, diasEntre,
-  estimarNomina, periodosDelMes, filtrarPeriodo, horasDelAnio, validarTurno,
+  estimarNomina, periodosDelMes, filtrarPeriodo, horasDelAnio, validarTurno, numero,
   cruzaMedianoche, tramosSolapan, periodosCierre, periodoCierreDe, validarCierres,
   precioDiaDe, salarioBase,
 } from '../www/calculo.js';
@@ -355,27 +355,56 @@ test('precioDiaDe: precio del día según la jornada vigente, y 0 antes del cont
   assert.equal(precioDiaDe('2026-10-01', JORNADAS), 0);
   assert.equal(precioDiaDe('2026-10-02', JORNADAS), 20.35); // 20 h × 1,0175, como la nómina
   assert.equal(precioDiaDe('2026-10-18', JORNADAS), 20.35);
-  assert.equal(precioDiaDe('2026-10-19', JORNADAS), 25.44);
+  assert.equal(precioDiaDe('2026-10-19', JORNADAS), 25.4375);
   const propio = [{ desde: '2026-10-02', horas: 20, precioDia: 22 }];
   assert.equal(precioDiaDe('2026-11-01', propio), 22); // si se escribe el precio, manda ese
 });
 
-test('salarioBase de octubre = 17 días × 20,35 + 13 días × 25,44, como la nómina real', () => {
+test('salarioBase de octubre = 17 días × 20,35 + 13 días × 25,4375, como la nómina real', () => {
   const b = salarioBase({ desde: '2026-10-01', hasta: '2026-10-31' }, JORNADAS);
-  assert.deepEqual(b, { importe: 676.67, dias: 30 }); // el 1 de octubre aún no había contrato
+  assert.deepEqual(b, { importe: 676.64, dias: 30 }); // el 1 de octubre aún no había contrato
 });
 
 test('estimarNomina: el salario base va por días del periodo, trabaje o no, no por horas', () => {
   const e = estimarNomina([], { ...AJ, jornadas: JORNADAS }, [], { desde: '2026-10-01', hasta: '2026-10-31' });
-  assert.equal(e.base, 676.67);
+  assert.equal(e.base, 676.64);
   assert.equal(e.diasBase, 30);
-  assert.equal(e.bruto, 676.67);
-  assert.equal(e.descuentos, 43.98);
-  assert.equal(e.liquido, 632.69);
+  assert.equal(e.bruto, 789.42);
+  assert.equal(e.descuentos, 51.31);
+  assert.equal(e.liquido, 738.11);
 });
 
-test('estimarNomina: un periodo de cierre de 4 semanas con 25 h cuenta 28 días de 25,44 €', () => {
+test('estimarNomina: un periodo de cierre de 4 semanas con 25 h cuenta 28 días de 25,4375 €', () => {
   const e = estimarNomina([], { ...AJ, jornadas: JORNADAS }, [], { desde: '2026-10-26', hasta: '2026-11-22' });
   assert.equal(e.diasBase, 28);
-  assert.equal(e.base, 712.32);
+  assert.equal(e.base, 712.25);
+});
+
+test('periodosCierre: pasado el último configurado sigue con periodos provisionales de 4 semanas', () => {
+  const p = periodosCierre(['2026-11-23', '2026-12-21'], '2027-02-20');
+  assert.deepEqual(p.slice(1), [
+    { desde: '2026-12-21', hasta: '2027-01-17', semanas: 4 },
+    { desde: '2027-01-18', hasta: '2027-02-14', semanas: 4, provisional: true },
+    { desde: '2027-02-15', hasta: '2027-03-14', semanas: 4, provisional: true },
+  ]);
+  assert.equal(periodosCierre(['2026-12-21'], '2027-01-17').length, 1);
+});
+
+test('numero: un campo vacío no es un cero', () => {
+  assert.ok(Number.isNaN(numero('')));
+  assert.ok(Number.isNaN(numero('  ')));
+  assert.equal(numero('0'), 0);
+  assert.equal(numero('25.44'), 25.44);
+});
+
+test('nómina de un mes: base por mes natural y dos pagas extra prorrateadas (cifras de octubre)', () => {
+  const ajustes = {
+    precioExtra: 9.54, precioNocturna: 0.48, descuentosPct: 6.5, irpfPct: 0,
+    jornadas: [{ desde: '2026-10-02', horas: 20, precioDia: 20.35 }, { desde: '2026-10-19', horas: 25, precioDia: 25.4375 }],
+  };
+  const e = estimarNomina([], ajustes, [], periodosDelMes(2026, 10).mes);
+  assert.equal(e.diasBase, 30);
+  assert.equal(e.base, 676.64);
+  assert.equal(e.pagas, 112.78);
+  assert.equal(e.bruto, 789.42);
 });

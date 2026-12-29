@@ -17,10 +17,10 @@ export const AJUSTES_POR_DEFECTO = {
   limiteAnual: 1120,
   // Horas semanales ordinarias: 20 h desde el inicio del contrato (02/10/2026) y 25 h desde
   // el 19/10/2026 (variación de jornada firmada el 16/10/2026). Lo que pasa del tope es extra.
-  // `precioDia`: salario base por día (se paga por días, no por horas): 20,35 € con 20 h y 25,44 € con 25 h.
+  // `precioDia`: salario base por día (se paga por días, no por horas): 20,35 € con 20 h y 25,4375 € con 25 h.
   jornadas: [
     { desde: '2026-10-02', horas: 20, precioDia: 20.35 },
-    { desde: '2026-10-19', horas: 25, precioDia: 25.44 },
+    { desde: '2026-10-19', horas: 25, precioDia: 25.4375 },
   ],
   // Inicio (lunes) de cada periodo de cierre de nóminas, del calendario «Horas complementarias,
   // periodo cierre nóminas 2026» de la empresa. Cada periodo son 4 o 5 semanas enteras.

@@ -1,7 +1,7 @@
 import {
   calcularTurno, detallarTurnos, estimarNomina, filtrarPeriodo, horasDelAnio,
   validarTurno, precioDiaDe, semanaDe, sumarDias, topeDeFecha, validarJornadas, diasEntre,
-  cruzaMedianoche, tramosSolapan, periodosCierre, periodoCierreDe, validarCierres,
+  cruzaMedianoche, tramosSolapan, periodosDelMes, periodosCierre, periodoCierreDe, validarCierres, numero,
 } from './calculo.js';
 import { crearAlmacen } from './almacen.js';
 import { pedirHora } from './selector-hora.js';
@@ -110,7 +110,9 @@ function cabeceraNav(idAnt, texto, idSig, textoAnt, textoSig) {
 
 // El periodo de cierre de nómina que se está viendo: el mismo en Calendario y en Mes.
 function periodoVisto(ajustes) {
-  const periodos = periodosCierre(ajustes.cierres);
+  // Hasta un periodo más allá de lo que se mira, para que siempre se pueda seguir avanzando.
+  const lejos = [hoyISO(), estado.ancla, estado.cierreDesde || ''].sort().at(-1);
+  const periodos = periodosCierre(ajustes.cierres, sumarDias(lejos, 28));
   const actual = periodos.find((q) => q.desde === estado.cierreDesde) || periodoCierreDe(estado.ancla, periodos);
   return { periodos, actual };
 }
@@ -123,7 +125,7 @@ function nombreCierre(per) {
 
 function cabeceraCierre(actual) {
   return `${cabeceraNav('mes-ant', `${corto(actual.desde)} – ${corto(actual.hasta)}`, 'mes-sig', 'Periodo anterior', 'Periodo siguiente')}
-    <p class="nota" style="text-align:center;margin:0">${esc(nombreCierre(actual))} · ${actual.semanas} semanas (lunes a domingo)</p>`;
+    <p class="nota" style="text-align:center;margin:0">${esc(nombreCierre(actual))} · ${actual.semanas} semanas (lunes a domingo)${actual.provisional ? '<br>Provisional: añade el calendario de la empresa en Ajustes' : ''}</p>`;
 }
 
 function navegarCierre(el, periodos, actual) {
@@ -172,11 +174,12 @@ function tarjetaHoras(est) {
   </div>`;
 }
 
-function tarjetaEstimacion(est) {
+function tarjetaEstimacion(est, mes = '') {
   return `<div class="tarjeta">
     <h2>Estimación de nómina</h2>
     <table class="tabla">
-      <tr><td>Salario base (${est.diasBase} días)</td><td>${euros(est.base)}</td></tr>
+      <tr><td>Salario base (${est.diasBase} días${mes && ` de ${mes}`})</td><td>${euros(est.base)}</td></tr>
+      <tr><td>Pagas extra prorrateadas</td><td>${euros(est.pagas)}</td></tr>
       <tr><td>Horas extra</td><td>${euros(est.extra)}</td></tr>
       <tr><td>Nocturnidad</td><td>${euros(est.nocturnidad)}</td></tr>
       <tr class="total"><td>Bruto</td><td>${euros(est.bruto)}</td></tr>
@@ -184,7 +187,7 @@ function tarjetaEstimacion(est) {
       <tr><td>IRPF</td><td>${resta(est.irpf)}</td></tr>
       <tr class="total"><td>Líquido aprox.</td><td>${euros(est.liquido)}</td></tr>
     </table>
-    <p class="nota">Es una estimación: el salario base cuenta todos los días del periodo (trabajes o no) con el precio diario de tu contrato; las extra y la nocturnidad, por hora.</p>
+    <p class="nota">Es una estimación. El salario base cuenta todos los días ${mes ? `de ${mes}` : 'de la semana'} (trabajes o no) con el precio diario de tu contrato, más las pagas extra; las horas extra y la nocturnidad son las ${mes ? 'del periodo de cierre' : 'de la semana'}.</p>
   </div>`;
 }
 
@@ -357,12 +360,16 @@ function vistaMes(el) {
   const { periodos, actual } = periodoVisto(ajustes);
   if (!actual) { el.innerHTML = AVISO_SIN_PERIODO(); return; }
   const turnos = filtrarPeriodo(todos, actual.desde, actual.hasta);
-  const est = estimarNomina(turnos, ajustes, todos, actual);
+  // Como en la nómina: el salario base es del mes natural en que acaba el cierre; las horas, del cierre.
+  // shortcut: si dos periodos provisionales acaban en el mismo mes, ambos cuentan su base; se arregla al añadir el calendario real.
+  const [a, m] = actual.hasta.split('-').map(Number);
+  const est = estimarNomina(turnos, ajustes, todos, periodosDelMes(a, m).mes);
+  const mes = fechaUTC(actual.hasta).toLocaleDateString('es-ES', { month: 'long', timeZone: 'UTC' });
   const filas = turnos.map((t) => filaTurno(t, detalle.get(t))).join('');
   el.innerHTML = `
     ${cabeceraCierre(actual)}
     ${tarjetaHoras(est)}
-    ${tarjetaEstimacion(est)}
+    ${tarjetaEstimacion(est, mes)}
     <ul>${filas || '<li class="nota">No hay turnos en este periodo. Pulsa + para añadir uno.</li>'}</ul>`;
   navegarCierre(el, periodos, actual);
   enlazarFilas(el);
@@ -539,6 +546,11 @@ function vistaTurno(el) {
     if (!errores.length && tramos.length === 2 && tramosSolapan(tramos[0], tramos[1])) {
       errores.push('El segundo tramo empieza antes de que acabe el primero.');
     }
+    if (!errores.length) {
+      const otros = almacen.listarTurnos().filter((o) => o.id !== editando?.id);
+      const pisado = otros.find((o) => tramos.some((t) => tramosSolapan(t, o)));
+      if (pisado) errores.push(`Se pisa con un turno ya guardado: ${etiquetaDia(pisado.fecha)}, ${pisado.realEntrada}–${pisado.realSalida}.`);
+    }
     if (errores.length) { $('#msg').textContent = errores.join(' '); return; }
     if (avisos.length && !confirm(`${avisos.join('\n')}\n\n¿Guardar igualmente?`)) return;
     tramos.forEach((t) => almacen.guardarTurno(t));
@@ -610,7 +622,7 @@ function vistaAjustes(el) {
       <p class="nota">Horas ordinarias por semana (lunes a domingo). Lo que pasa de ahí cuenta como extra. Cada semana usa la jornada vigente el lunes. Añade una fila cuando cambie el contrato.</p>
       <div id="jornadas">${ajustes.jornadas.map(filaJornada).join('')}</div>
       <div class="acciones"><button type="button" class="secundario" id="mas-jornada">+ Añadir cambio de jornada</button></div>
-      <p class="nota">Valores de la nómina de octubre de 2026. El salario base se paga por días del calendario (en octubre: 17 d × 20,35 € y 13 d × 25,44 €), no por horas: cada jornada lleva su precio por día.</p>
+      <p class="nota">Valores de la nómina de octubre de 2026. El salario base se paga por días del mes (en octubre: 17 d × 20,35 € y 13 d × 25,4375 €), no por horas: cada jornada lleva su precio por día.</p>
       <p class="error" id="msg-aj" role="alert"></p>
       <div class="acciones"><button type="submit" class="primario">Guardar ajustes</button></div>
     </form>
@@ -642,7 +654,7 @@ function vistaAjustes(el) {
     if (e.target.classList.contains('quitar-j')) e.target.closest('.jornada').remove();
   });
   el.querySelector('#mas-jornada').onclick = () => {
-    contenedor.insertAdjacentHTML('beforeend', filaJornada({ desde: hoyISO(), horas: 25, precioDia: 25.44 }));
+    contenedor.insertAdjacentHTML('beforeend', filaJornada({ desde: hoyISO(), horas: 25, precioDia: 25.4375 }));
   };
 
   // Periodos de cierre: se guardan al momento (no esperan al botón de arriba).
@@ -679,15 +691,15 @@ function vistaAjustes(el) {
     const f = new FormData(e.target);
     const jornadas = [...contenedor.querySelectorAll('.jornada')].map((fila) => ({
       desde: fila.querySelector('[name=jdesde]').value,
-      horas: Number(fila.querySelector('[name=jhoras]').value),
-      precioDia: Number(fila.querySelector('[name=jprecio]').value),
+      horas: numero(fila.querySelector('[name=jhoras]').value),
+      precioDia: numero(fila.querySelector('[name=jprecio]').value),
     }));
     const errorJornadas = validarJornadas(jornadas);
     if (errorJornadas) { $('#msg-aj').textContent = errorJornadas; return; }
     const nuevos = { jornadas: jornadas.sort((a, b) => a.desde.localeCompare(b.desde)) };
     for (const [clave] of CAMPOS_AJUSTES) {
-      const n = Number(f.get(clave));
-      if (!Number.isFinite(n) || n < 0) { $('#msg-aj').textContent = 'Revisa los números: tienen que ser cero o más.'; return; }
+      const n = numero(f.get(clave));
+      if (!Number.isFinite(n) || n < 0) { $('#msg-aj').textContent = 'Revisa los números: no pueden quedar vacíos y tienen que ser cero o más.'; return; }
       nuevos[clave] = n;
     }
     almacen.guardarAjustes({ ...almacen.cargarAjustes(), ...nuevos });

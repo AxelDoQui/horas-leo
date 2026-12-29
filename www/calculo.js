@@ -151,13 +151,13 @@ export function detallarTurnos(turnos, topes) {
 // `todos`, se usan solo `turnos`.
 // Salario base: se paga por DÍAS, no por horas (nómina de octubre: 17 d × 20,35 € y 13 d × 25,44 €).
 // El precio diario es el de la jornada vigente ese día; si la jornada no lo trae escrito, sale de
-// sus horas × 1,0175 (20 h → 20,35 €; 25 h → 25,44 €). Antes del primer contrato un día no suma.
+// sus horas × 1,0175 (20 h → 20,35 €; 25 h → 25,4375 €, la nómina lo enseña como 25,44). Antes del primer contrato un día no suma.
 const EURO_DIA_POR_HORA_SEMANAL = 1.0175;
 export function precioDiaDe(fecha, jornadas) {
   if (!Array.isArray(jornadas)) return 0;
   const vigente = jornadas.filter((j) => j.desde <= fecha).sort((a, b) => a.desde.localeCompare(b.desde)).pop();
   if (!vigente) return 0;
-  return vigente.precioDia ?? redondear(vigente.horas * EURO_DIA_POR_HORA_SEMANAL);
+  return vigente.precioDia ?? redondear(vigente.horas * EURO_DIA_POR_HORA_SEMANAL, 4);
 }
 
 // Suma el precio diario de cada día del periodo (trabaje o no ese día).
@@ -187,9 +187,11 @@ export function estimarNomina(turnos, ajustes, todos = turnos, periodo = null) {
     nocturnas += c.nocturnas;
   }
   const { importe: base, dias: diasBase } = periodo ? salarioBase(periodo, ajustes.jornadas) : { importe: 0, dias: 0 };
+  // Pagas de verano y diciembre, prorrateadas cada mes: cada una es 1/12 del salario base.
+  const pagas = 2 * redondear(base / 12);
   const pExtra = extra * ajustes.precioExtra;
   const pNocturna = nocturnas * ajustes.precioNocturna;
-  const bruto = base + pExtra + pNocturna;
+  const bruto = base + pagas + pExtra + pNocturna;
   const descuentos = (bruto * ajustes.descuentosPct) / 100;
   const irpf = (bruto * ajustes.irpfPct) / 100;
   return {
@@ -199,6 +201,7 @@ export function estimarNomina(turnos, ajustes, todos = turnos, periodo = null) {
     horasNocturnas: redondear(nocturnas),
     diasBase,
     base: redondear(base),
+    pagas: redondear(pagas),
     extra: redondear(pExtra),
     nocturnidad: redondear(pNocturna),
     bruto: redondear(bruto),
@@ -270,6 +273,11 @@ export function validarTurno(t) {
   return { errores, avisos };
 }
 
+// Número escrito en un formulario: vacío no es 0 (Number('') sí lo sería).
+export function numero(texto) {
+  return String(texto).trim() === '' ? NaN : Number(texto);
+}
+
 // ¿La salida cae al día siguiente? (turnos de noche, p. ej. 22:00 → 02:00)
 export function cruzaMedianoche(entrada, salida) {
   return salida <= entrada;
@@ -289,12 +297,19 @@ export function tramosSolapan(a, b) {
 // ---- Periodos de cierre de nómina (calendario de la empresa) ----
 // Se guardan solo las fechas de inicio (lunes). Cada periodo va hasta el domingo antes del
 // siguiente inicio, así que siempre son semanas enteras. El último no tiene siguiente: se
-// supone de 4 semanas (el calendario de la empresa solo da el año en curso).
-export function periodosCierre(inicios) {
+// supone de 4 semanas (el calendario de la empresa solo da el año en curso). Si `cubrir` cae
+// más allá, se siguen generando periodos de 4 semanas marcados como provisionales.
+export function periodosCierre(inicios, cubrir = '') {
   const orden = [...new Set(inicios)].filter((f) => RE_FECHA.test(f)).sort();
+  const ultimo = orden.at(-1);
+  for (let f = ultimo; f && sumarDias(f, 27) < cubrir;) {
+    f = sumarDias(f, 28);
+    orden.push(f);
+  }
   return orden.map((desde, i) => {
     const hasta = i + 1 < orden.length ? sumarDias(orden[i + 1], -1) : sumarDias(desde, 27);
-    return { desde, hasta, semanas: (diasEntre(desde, hasta) + 1) / 7 };
+    const semanas = (diasEntre(desde, hasta) + 1) / 7;
+    return { desde, hasta, semanas, ...(desde > ultimo && { provisional: true }) };
   });
 }
 

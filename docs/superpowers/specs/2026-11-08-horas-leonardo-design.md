@@ -148,3 +148,15 @@ suma el precio del día de cada día del periodo; antes del primer contrato un d
 eliminó el «precio por hora del base». Extra (9,54 €/h) y nocturnidad (0,48 €/h) siguen por hora.
 Ojo: la nómina real es mensual (30 días), así que un periodo de cierre de 28 días da un base
 menor que el de la nómina; es una estimación del periodo, no de la nómina.
+
+## Estimación mensual como la nómina (1.4.1)
+
+Sustituye a «todos los días del periodo» de la 1.4.0 en la vista Mes:
+
+- Salario base: días del **mes natural** en que acaba el periodo de cierre.
+- Horas complementarias y nocturnidad: las del **periodo de cierre**.
+- Pagas extra de verano y diciembre prorrateadas: cada una 1/12 del salario base.
+- Precio por día con 25 h: 25,4375 € (la nómina lo muestra como 25,44).
+- La vista Semana usa los días de la semana, con sus pagas extra.
+
+Pendiente de confirmar: si un mes de 31 días paga 30 o 31, y cuántas complementarias cuenta la empresa cuando hay festivos.
