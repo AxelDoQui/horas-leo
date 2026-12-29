@@ -159,3 +159,12 @@ test('unos ajustes guardados antes de existir los cierres reciben los de por def
   assert.equal(a.precioExtra, 10);
   assert.deepEqual(a.cierres, AJUSTES_POR_DEFECTO.cierres);
 });
+
+test('importar con ajustes rotos lanza error y no cambia nada', () => {
+  const a = crearAlmacen(storageFalso());
+  a.guardarTurno(turno('2026-10-05'));
+  for (const ajustes of [{ jornadas: [] }, { cierres: ['2026-10-27'] }, { cierres: 'x' }, { precioExtra: '"><img>' }]) {
+    assert.throws(() => a.importar(JSON.stringify({ turnos: [], ajustes })), /ajustes/);
+  }
+  assert.equal(a.listarTurnos().length, 1);
+});

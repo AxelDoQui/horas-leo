@@ -81,18 +81,6 @@ export function semanaDe(fecha) {
   return { desde, hasta: sumarDias(desde, 6) };
 }
 
-// Casillas del calendario de un mes, empezando en lunes: fecha o null para los huecos.
-// La longitud siempre es múltiplo de 7.
-export function rejillaMes(anio, mes) {
-  const primero = `${anio}-${dos(mes)}-01`;
-  const huecos = (new Date(Date.UTC(anio, mes - 1, 1)).getUTCDay() + 6) % 7;
-  const ultimo = new Date(Date.UTC(anio, mes, 0)).getUTCDate();
-  const celdas = Array(huecos).fill(null);
-  for (let i = 0; i < ultimo; i++) celdas.push(sumarDias(primero, i));
-  while (celdas.length % 7) celdas.push(null);
-  return celdas;
-}
-
 // ---- Jornada semanal (tope de horas ordinarias) ----
 
 // `topes` es un número fijo, o una lista [{ desde: 'AAAA-MM-DD', horas }] con los cambios
@@ -227,10 +215,11 @@ export function filtrarPeriodo(turnos, desde, hasta) {
   return turnos.filter((t) => t.fecha >= desde && t.fecha <= hasta);
 }
 
-export function horasDelAnio(turnos, anio) {
+// `hasta` deja fuera los turnos apuntados que todavía no han llegado.
+export function horasDelAnio(turnos, anio, hasta = '9999-12-31') {
   let total = 0;
   for (const t of turnos) {
-    if (t.fecha.startsWith(`${anio}-`)) total += calcularTurno(t).trabajadas;
+    if (t.fecha.startsWith(`${anio}-`) && t.fecha <= hasta) total += calcularTurno(t).trabajadas;
   }
   return redondear(total);
 }

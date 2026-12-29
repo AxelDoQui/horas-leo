@@ -1,6 +1,6 @@
 // Guardado en el móvil (localStorage). Recibe el «storage» para poder probarlo
 // con uno falso y no depender del navegador.
-import { validarTurno } from './calculo.js';
+import { validarTurno, validarJornadas, validarCierres } from './calculo.js';
 
 const CLAVE_TURNOS = 'horas.turnos';
 const CLAVE_AJUSTES = 'horas.ajustes';
@@ -30,6 +30,15 @@ export const AJUSTES_POR_DEFECTO = {
     '2026-12-21',
   ],
 };
+
+// Devuelve true si los ajustes (completados con los de por defecto) se pueden usar.
+function ajustesValidos(ajustes) {
+  const a = { ...AJUSTES_POR_DEFECTO, ...ajustes };
+  const numeros = ['precioExtra', 'precioNocturna', 'descuentosPct', 'irpfPct', 'limiteAnual'];
+  return numeros.every((k) => Number.isFinite(a[k]) && a[k] >= 0)
+    && Array.isArray(a.jornadas) && a.jornadas.every(Boolean) && !validarJornadas(a.jornadas)
+    && Array.isArray(a.cierres) && !validarCierres(a.cierres);
+}
 
 const nuevoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
@@ -134,6 +143,9 @@ export function crearAlmacen(storage) {
     const libres = datos.libres ?? [];
     if (!Array.isArray(libres) || libres.some((f) => !RE_FECHA.test(f))) {
       throw new Error('El texto no es una copia válida.');
+    }
+    if (datos.ajustes && !ajustesValidos(datos.ajustes)) {
+      throw new Error('Los ajustes de la copia están dañados.');
     }
     escribir(CLAVE_TURNOS, turnos);
     escribir(CLAVE_LIBRES, libres);

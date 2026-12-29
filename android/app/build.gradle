@@ -1,5 +1,9 @@
 apply plugin: 'com.android.application'
 
+// La versión sale de package.json: 1.4.1 → versionCode 10401.
+def appVersion = new groovy.json.JsonSlurper().parse(file('../../package.json')).version
+def (mayor, menor, parche) = appVersion.tokenize('.')*.toInteger()
+
 android {
     namespace = "com.leonardo.horas"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -7,8 +11,8 @@ android {
         applicationId "com.leonardo.horas"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode mayor * 10000 + menor * 100 + parche
+        versionName appVersion
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

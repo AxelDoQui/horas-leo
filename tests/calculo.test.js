@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   intervalo, calcularTurno, horasNocturnas, detallarTurnos,
-  sumarDias, semanaDe, rejillaMes, topeDeFecha, validarJornadas, diasEntre,
+  sumarDias, semanaDe, topeDeFecha, validarJornadas, diasEntre,
   estimarNomina, periodosDelMes, filtrarPeriodo, horasDelAnio, validarTurno, numero,
   cruzaMedianoche, tramosSolapan, periodosCierre, periodoCierreDe, validarCierres,
   precioDiaDe, salarioBase,
@@ -141,21 +141,6 @@ test('semanaDe: de lunes a domingo, también si la fecha es domingo', () => {
   assert.deepEqual(semanaDe('2026-10-08'), sem); // jueves
   assert.deepEqual(semanaDe('2026-10-11'), sem); // domingo
   assert.deepEqual(semanaDe('2026-10-12'), { desde: '2026-10-12', hasta: '2026-10-18' });
-});
-
-test('rejillaMes: octubre de 2026 empieza en jueves y rellena hasta completar semanas', () => {
-  const c = rejillaMes(2026, 10);
-  assert.equal(c.length % 7, 0);
-  assert.equal(c.length, 35);
-  assert.deepEqual(c.slice(0, 3), [null, null, null]);
-  assert.equal(c[3], '2026-10-01');
-  assert.equal(c[33], '2026-10-31');
-  assert.equal(c[34], null);
-});
-
-test('rejillaMes: un mes que empieza en lunes no tiene huecos delante', () => {
-  const c = rejillaMes(2026, 6); // 1 de junio de 2026 es lunes
-  assert.equal(c[0], '2026-06-01');
 });
 
 // ---- Cambio de jornada (20 h hasta el 18/10/2026, 25 h desde el 19/10/2026) ----
@@ -407,4 +392,10 @@ test('nómina de un mes: base por mes natural y dos pagas extra prorrateadas (ci
   assert.equal(e.base, 676.64);
   assert.equal(e.pagas, 112.78);
   assert.equal(e.bruto, 789.42);
+});
+
+test('horasDelAnio: con fecha tope no cuenta los turnos que aún no han llegado', () => {
+  const t = [turno('16:00', '20:00', '16:00', '20:00')];
+  assert.equal(horasDelAnio(t, 2026, t[0].fecha), 4);
+  assert.equal(horasDelAnio(t, 2026, '2026-01-01'), 0);
 });

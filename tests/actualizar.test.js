@@ -18,3 +18,9 @@ test('leerRelease saca versión y enlace del APK, o null si no hay APK', () => {
   assert.equal(leerRelease({ tag_name: 'v1.2.0', assets: [] }).apk, null);
   assert.equal(leerRelease(null), null);
 });
+
+test('la versión de la app es la misma que la de package.json (de ahí la toma Android)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { VERSION } = await import('../www/version.js');
+  assert.equal(VERSION, JSON.parse(readFileSync(new URL('../package.json', import.meta.url))).version);
+});

@@ -1,7 +1,7 @@
 import {
   calcularTurno, detallarTurnos, estimarNomina, filtrarPeriodo, horasDelAnio,
   validarTurno, precioDiaDe, semanaDe, sumarDias, topeDeFecha, validarJornadas, diasEntre,
-  cruzaMedianoche, tramosSolapan, periodosDelMes, periodosCierre, periodoCierreDe, validarCierres, numero,
+  cruzaMedianoche, redondear, tramosSolapan, periodosDelMes, periodosCierre, periodoCierreDe, validarCierres, numero,
 } from './calculo.js';
 import { crearAlmacen } from './almacen.js';
 import { pedirHora } from './selector-hora.js';
@@ -19,7 +19,6 @@ const hoyISO = () => {
 const estado = {
   vista: 'calendario', // calendario | semana | mes | turno | anual | ajustes
   anio: ahora.getFullYear(),
-  mes: ahora.getMonth() + 1,
   ancla: hoyISO(), // una fecha cualquiera de la semana que se está viendo
   cierreDesde: null, // inicio del periodo de cierre que se ve en Calendario y Mes (null = el de `ancla`)
   editandoId: null,
@@ -35,7 +34,6 @@ const num = (n) => n.toFixed(2).replace('.', ',');
 const horas = (n) => `${num(n)} h`;
 const euros = (n) => n.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
 const resta = (n) => (n > 0 ? `−${euros(n)}` : euros(0));
-const redondear = (n) => Math.round(n * 100) / 100;
 const fechaUTC = (f) => new Date(`${f}T00:00:00Z`);
 const corto = (f) => fechaUTC(f).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const mesCorto = (f) => fechaUTC(f).toLocaleDateString('es-ES', { month: 'short', timeZone: 'UTC' }).replace('.', '');
@@ -214,16 +212,20 @@ function avisoCopia() {
     <div class="acciones"><button class="secundario" id="ir-copia">Hacer copia ahora</button></div></div>`;
 }
 
+function enlazarAvisos(el) {
+  const bajar = el.querySelector('#bajar-apk');
+  if (bajar) bajar.onclick = () => window.open(novedad.apk || novedad.pagina, '_blank');
+  const irCopia = el.querySelector('#ir-copia');
+  if (irCopia) irCopia.onclick = () => irA('ajustes');
+}
+
 function vistaCalendario(el) {
   $('#titulo').textContent = 'Calendario';
   const { todos, libres, detalle, ajustes } = datos();
   const { periodos, actual } = periodoVisto(ajustes);
   if (!actual) {
     el.innerHTML = `${avisoNovedad()}${avisoCopia()}${AVISO_SIN_PERIODO()}`;
-    const bajar0 = el.querySelector('#bajar-apk');
-    if (bajar0) bajar0.onclick = () => window.open(novedad.apk || novedad.pagina, '_blank');
-    const irCopia0 = el.querySelector('#ir-copia');
-    if (irCopia0) irCopia0.onclick = () => irA('ajustes');
+    enlazarAvisos(el);
     return;
   }
   const porFecha = new Map();
@@ -255,10 +257,7 @@ function vistaCalendario(el) {
     <p class="nota">Toca un día para añadir su turno o marcarlo como libre. Tocar un día libre lo quita.</p>`;
 
   navegarCierre(el, periodos, actual);
-  const bajar = el.querySelector('#bajar-apk');
-  if (bajar) bajar.onclick = () => window.open(novedad.apk || novedad.pagina, '_blank');
-  const irCopia = el.querySelector('#ir-copia');
-  if (irCopia) irCopia.onclick = () => irA('ajustes');
+  enlazarAvisos(el);
   el.querySelectorAll('.dia').forEach((b) => {
     b.onclick = () => {
       const f = b.dataset.f;
@@ -513,8 +512,8 @@ function vistaTurno(el) {
         return;
       }
       almacen.marcarLibre(fecha);
-      const [a, m] = fecha.split('-').map(Number);
-      estado.anio = a; estado.mes = m; estado.ancla = fecha; estado.cierreDesde = null;
+      const a = Number(fecha.slice(0, 4));
+      estado.anio = a; estado.ancla = fecha; estado.cierreDesde = null;
       volver();
     };
   }
@@ -554,8 +553,8 @@ function vistaTurno(el) {
     if (errores.length) { $('#msg').textContent = errores.join(' '); return; }
     if (avisos.length && !confirm(`${avisos.join('\n')}\n\n¿Guardar igualmente?`)) return;
     tramos.forEach((t) => almacen.guardarTurno(t));
-    const [a, m] = fecha.split('-').map(Number);
-    estado.anio = a; estado.mes = m; estado.ancla = fecha; estado.cierreDesde = null;
+    const a = Number(fecha.slice(0, 4));
+    estado.anio = a; estado.ancla = fecha; estado.cierreDesde = null;
     volver();
   };
 }
@@ -565,7 +564,9 @@ function vistaTurno(el) {
 function vistaAnual(el) {
   $('#titulo').textContent = 'Año';
   const ajustes = almacen.cargarAjustes();
-  const hechas = horasDelAnio(almacen.listarTurnos(), estado.anio);
+  const turnos = almacen.listarTurnos();
+  const hechas = horasDelAnio(turnos, estado.anio, hoyISO());
+  const previstas = redondear(horasDelAnio(turnos, estado.anio) - hechas);
   const restantes = redondear(ajustes.limiteAnual - hechas);
 
   el.innerHTML = `
@@ -575,10 +576,11 @@ function vistaAnual(el) {
       <progress max="${ajustes.limiteAnual}" value="${Math.min(hechas, ajustes.limiteAnual)}"></progress>
       <table class="tabla">
         <tr><td>Hechas</td><td>${horas(hechas)}</td></tr>
+        ${previstas > 0 ? `<tr><td>Apuntadas por venir</td><td>${horas(previstas)}</td></tr>` : ''}
         <tr><td>Límite anual</td><td>${horas(ajustes.limiteAnual)}</td></tr>
         <tr class="total"><td>${restantes >= 0 ? 'Te quedan' : 'Te has pasado'}</td><td>${horas(Math.abs(restantes))}</td></tr>
       </table>
-      <p class="nota">Cuenta todas las horas reales trabajadas del año (ordinarias + extra).</p>
+      <p class="nota">Cuenta las horas reales trabajadas hasta hoy (ordinarias + extra).</p>
     </div>`;
   el.querySelector('#anio-ant').onclick = () => { estado.anio -= 1; render(); };
   el.querySelector('#anio-sig').onclick = () => { estado.anio += 1; render(); };
@@ -640,7 +642,7 @@ function vistaAjustes(el) {
     </div>
     <div class="tarjeta">
       <h2>Copia de seguridad</h2>
-      <p class="nota">Los datos solo están en este móvil. Copia el texto y guárdalo (por ejemplo en Notas o WhatsApp) para no perderlos.</p>
+      <p class="nota">Los datos solo están en este móvil. Compártela y guárdala fuera del móvil (WhatsApp, Drive o correo) para no perderlos.</p>
       <div class="acciones">
         <button class="secundario" id="exportar">Ver copia</button>
         <button class="secundario" id="importar-ver">Restaurar copia</button>
@@ -652,6 +654,13 @@ function vistaAjustes(el) {
   const contenedor = el.querySelector('#jornadas');
   contenedor.addEventListener('click', (e) => {
     if (e.target.classList.contains('quitar-j')) e.target.closest('.jornada').remove();
+  });
+  contenedor.addEventListener('input', (e) => {
+    if (e.target.name !== 'jhoras') return;
+    const horasSemana = numero(e.target.value);
+    if (!(horasSemana > 0)) return;
+    e.target.closest('.jornada').querySelector('[name=jprecio]').value =
+      precioDiaDe('2000-01-01', [{ desde: '2000-01-01', horas: horasSemana }]);
   });
   el.querySelector('#mas-jornada').onclick = () => {
     contenedor.insertAdjacentHTML('beforeend', filaJornada({ desde: hoyISO(), horas: 25, precioDia: 25.4375 }));
@@ -708,19 +717,21 @@ function vistaAjustes(el) {
 
   const zona = el.querySelector('#copia');
   el.querySelector('#exportar').onclick = () => {
+    const Compartir = window.Capacitor?.Plugins?.Share; // solo en la app instalada
     zona.innerHTML = `<textarea id="texto-copia" readonly>${esc(almacen.exportar())}</textarea>
-      <div class="acciones"><button class="primario" id="copiar">Copiar al portapapeles</button></div>
+      <div class="acciones"><button class="primario" id="copiar">${Compartir ? 'Compartir copia' : 'Copiar al portapapeles'}</button></div>
       <p class="nota" id="msg-copia"></p>`;
     zona.querySelector('#copiar').onclick = async () => {
       const ta = zona.querySelector('#texto-copia');
+      const msg = zona.querySelector('#msg-copia');
       try {
-        await navigator.clipboard.writeText(ta.value);
+        if (Compartir) await Compartir.share({ title: 'Copia de Horas Leo', text: ta.value });
+        else await navigator.clipboard.writeText(ta.value);
         almacen.registrarCopia(hoyISO());
-        zona.querySelector('#msg-copia').textContent = 'Copiado.';
+        msg.textContent = Compartir ? 'Compartida.' : 'Copiado.';
       } catch {
         ta.select();
-        almacen.registrarCopia(hoyISO()); // el texto está a la vista y seleccionado para copiarlo a mano
-        zona.querySelector('#msg-copia').textContent = 'Selecciónalo y cópialo a mano.';
+        msg.textContent = 'No se ha hecho la copia. Vuelve a intentarlo o copia el texto a mano.';
       }
     };
   };
@@ -762,6 +773,18 @@ if (AppNativa) {
 buscarActualizacion().then((r) => {
   novedad = r;
   if (r && estado.vista === 'calendario') render();
+});
+
+let diaVisto = hoyISO();
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || hoyISO() === diaVisto) return;
+  // Con algo a medio escribir no se repinta; se hará la próxima vez que se vuelva.
+  if (['turno', 'ajustes'].includes(estado.vista) || document.querySelector('.selector-fondo')) return;
+  diaVisto = hoyISO();
+  estado.ancla = diaVisto;
+  estado.anio = Number(diaVisto.slice(0, 4));
+  estado.cierreDesde = null;
+  render();
 });
 
 $('#nuevo').onclick = () => {
