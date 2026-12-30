@@ -170,3 +170,8 @@ Convenio de Marcas de Restauración Moderna: de 22:00 a 00:00, 5 % de la hora (0
 
 Los precios de hora extra y nocturnidad pueden tener cambios con fecha «desde» (`cambiosPrecios`).
 Cada turno se paga con los vigentes en su fecha; los campos de arriba valen hasta el primer cambio.
+
+## Mes completo = 30 días (1.4.6)
+
+La nómina de diciembre (31 días) paga 30. Un mes natural completo cuenta 30 días; la semana y los
+meses incompletos cuentan días naturales. Febrero completo también se supone 30 (sin confirmar).

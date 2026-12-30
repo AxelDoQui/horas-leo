@@ -187,7 +187,7 @@ function tarjetaEstimacion(est, mes = '') {
       <tr><td>IRPF</td><td>${resta(est.irpf)}</td></tr>
       <tr class="total"><td>Líquido aprox.</td><td>${euros(est.liquido)}</td></tr>
     </table>
-    <p class="nota">Es una estimación. El salario base cuenta todos los días ${mes ? `de ${mes}` : 'de la semana'} (trabajes o no) con el precio diario de tu contrato, más las pagas extra; las horas extra y la nocturnidad son las ${mes ? 'del periodo de cierre' : 'de la semana'}.</p>
+    <p class="nota">Es una estimación. El salario base cuenta todos los días ${mes ? `de ${mes}` : 'de la semana'} (trabajes o no) con el precio diario de tu contrato${mes ? ' (un mes completo son 30 días)' : ''}, más las pagas extra; las horas extra y la nocturnidad son las ${mes ? 'del periodo de cierre' : 'de la semana'}.</p>
   </div>`;
 }
 

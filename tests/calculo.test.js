@@ -436,3 +436,11 @@ test('un cambio de precios con fecha no toca los turnos anteriores', () => {
   assert.match(validarCambiosPrecios([{ desde: '', precioExtra: 1, precioNocturna: 1, precioNocturna2: 1 }]), /fecha/);
   assert.match(validarCambiosPrecios([{ desde: '2027-01-01', precioExtra: NaN, precioNocturna: 1, precioNocturna2: 1 }]), /precios/);
 });
+
+test('un mes completo se paga como 30 días (nómina de diciembre: 763,13 €)', () => {
+  const jornadas = [{ desde: '2026-10-19', horas: 25, precioDia: 25.4375 }];
+  for (const hasta of ['2026-11-22', '2026-12-20', '2027-02-14']) { // meses de 30, 31 y 28 días
+    assert.deepEqual(salarioBase(mesDeNomina({ hasta }), jornadas), { importe: 763.13, dias: 30 });
+  }
+  assert.equal(salarioBase({ desde: '2026-12-21', hasta: '2026-12-27' }, jornadas).dias, 7); // la semana no cambia
+});

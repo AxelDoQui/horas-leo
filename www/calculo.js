@@ -178,6 +178,8 @@ export function precioDiaDe(fecha, jornadas) {
 }
 
 // Suma el precio diario de cada día del periodo (trabaje o no ese día).
+// Un mes natural completo se paga como 30 días («30M»; nómina de diciembre: 31 días → 30).
+// shortcut: febrero completo se supone también 30; confirmarlo con su nómina.
 export function salarioBase(periodo, jornadas) {
   let importe = 0;
   let dias = 0;
@@ -185,6 +187,11 @@ export function salarioBase(periodo, jornadas) {
   for (let i = 0; i < n; i++) {
     const precio = precioDiaDe(sumarDias(periodo.desde, i), jornadas);
     if (precio > 0) { importe += precio; dias += 1; }
+  }
+  const { desde, hasta } = mesDeNomina(periodo);
+  if (dias === n && periodo.desde === desde && periodo.hasta === hasta) {
+    importe += (30 - n) * precioDiaDe(hasta, jornadas);
+    dias = 30;
   }
   return { importe: redondear(importe), dias };
 }
