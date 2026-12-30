@@ -1,6 +1,6 @@
 {
   "name": "horas-leonardo",
-  "version": "1.4.6",
+  "version": "1.4.7",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,6 +10,7 @@
     "@capacitor/android": "^8.6.0",
     "@capacitor/app": "^8.1.2",
     "@capacitor/core": "^8.6.0",
+    "@capacitor/filesystem": "^8.1.7",
     "@capacitor/share": "^8.0.4"
   },
   "devDependencies": {

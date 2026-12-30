@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   intervalo, calcularTurno, horasNocturnas, detallarTurnos,
   sumarDias, semanaDe, topeDeFecha, validarJornadas, diasEntre,
-  estimarNomina, mesDeNomina, validarCambiosPrecios, filtrarPeriodo, horasDelAnio, validarTurno, numero,
+  estimarNomina, resumenDelPeriodo, mesDeNomina, validarCambiosPrecios, filtrarPeriodo, horasDelAnio, validarTurno, numero,
   cruzaMedianoche, tramosSolapan, periodosCierre, periodoCierreDe, validarCierres,
   precioDiaDe, salarioBase,
 } from '../www/calculo.js';
@@ -443,4 +443,19 @@ test('un mes completo se paga como 30 días (nómina de diciembre: 763,13 €)',
     assert.deepEqual(salarioBase(mesDeNomina({ hasta }), jornadas), { importe: 763.13, dias: 30 });
   }
   assert.equal(salarioBase({ desde: '2026-12-21', hasta: '2026-12-27' }, jornadas).dias, 7); // la semana no cambia
+});
+
+test('resumenDelPeriodo: horas por semana y por día, con los totales de la nómina', () => {
+  const turnos = [2, 3, 4, 5, 6, 7].map((d) => ({ // 6 × 4 h 30 = 27 h → 2 h extra
+    ...turno('10:00', '14:30', '10:00', '14:30'), fecha: `2026-11-0${d}`,
+  }));
+  const ajustes = { ...AJ, jornadas: [{ desde: '2000-01-01', horas: 25 }] };
+  const periodo = { desde: '2026-10-26', hasta: '2026-11-22' };
+  const est = estimarNomina(turnos, ajustes, turnos, mesDeNomina(periodo));
+  const texto = resumenDelPeriodo(periodo, turnos, detallarTurnos(turnos, ajustes.jornadas), est);
+  assert.match(texto, /26\/10\/2026 a 22\/11\/2026/);
+  assert.match(texto, /Semana del 02\/11: 27,00 h \(2,00 extra\)/);
+  assert.match(texto, /02\/11 lun {2}real 10:00-14:30 {2}asignado 10:00-14:30 {2}4,50 h/);
+  assert.match(texto, /Horas extra: 2,00 h = 19,08 €/);
+  assert.ok(texto.includes(`Líquido aprox.: ${est.liquido.toFixed(2).replace('.', ',')} €`));
 });

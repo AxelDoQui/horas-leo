@@ -1,7 +1,7 @@
 import {
   calcularTurno, detallarTurnos, estimarNomina, filtrarPeriodo, horasDelAnio,
   validarTurno, precioDiaDe, semanaDe, sumarDias, topeDeFecha, validarJornadas, diasEntre,
-  cruzaMedianoche, redondear, tramosSolapan, mesDeNomina, validarCambiosPrecios, periodosCierre, periodoCierreDe, validarCierres, numero,
+  cruzaMedianoche, redondear, tramosSolapan, mesDeNomina, validarCambiosPrecios, periodosCierre, periodoCierreDe, validarCierres, numero, resumenDelPeriodo,
 } from './calculo.js';
 import { crearAlmacen } from './almacen.js';
 import { pedirHora } from './selector-hora.js';
@@ -370,9 +370,34 @@ function vistaMes(el) {
     ${cabeceraCierre(actual)}
     ${tarjetaHoras(est)}
     ${tarjetaEstimacion(est, mes)}
+    <div class="acciones"><button class="secundario" id="descargar-mes">Descargar el mes</button></div>
+    <p class="nota" id="msg-mes" role="status"></p>
     <ul>${filas || '<li class="nota">No hay turnos en este periodo. Pulsa + para añadir uno.</li>'}</ul>`;
   navegarCierre(el, periodos, actual);
   enlazarFilas(el);
+  el.querySelector('#descargar-mes').onclick = async () => {
+    try {
+      await descargar(`horas-leo-cierre-${actual.hasta}.txt`, resumenDelPeriodo(actual, turnos, detalle, est));
+    } catch (err) {
+      // Cerrar el menú de compartir no es un fallo.
+      if (!/cancel/i.test(err?.message)) el.querySelector('#msg-mes').textContent = 'No se ha podido descargar. Vuelve a intentarlo.';
+    }
+  };
+}
+
+// En el móvil crea el archivo y abre «compartir» (Drive, WhatsApp, correo…); en el navegador lo descarga.
+async function descargar(nombre, texto) {
+  const { Filesystem, Share } = window.Capacitor?.Plugins ?? {};
+  if (Filesystem && Share) {
+    const { uri } = await Filesystem.writeFile({ path: nombre, data: texto, directory: 'CACHE', encoding: 'utf8' });
+    await Share.share({ title: nombre, files: [uri] });
+    return;
+  }
+  const enlace = document.createElement('a');
+  enlace.href = URL.createObjectURL(new Blob([texto], { type: 'text/plain;charset=utf-8' }));
+  enlace.download = nombre;
+  enlace.click();
+  URL.revokeObjectURL(enlace.href);
 }
 
 // ---------- Añadir / editar turno ----------

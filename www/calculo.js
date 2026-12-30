@@ -275,6 +275,38 @@ export function horasDelAnio(turnos, anio, hasta = '9999-12-31') {
   return redondear(total);
 }
 
+// ---- Resumen para comparar con la nómina ----
+
+// Texto plano de un periodo de cierre: cada semana y cada turno, y los totales de `est`.
+export function resumenDelPeriodo({ desde, hasta }, turnos, detalle, est) {
+  const n = (x) => x.toFixed(2).replace('.', ',');
+  const dm = (f) => `${f.slice(8)}/${f.slice(5, 7)}`;
+  const dia = (f) => ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'][new Date(`${f}T00:00:00Z`).getUTCDay()];
+  const lineas = [`Horas Leo · cierre del ${dm(desde)}/${desde.slice(0, 4)} a ${dm(hasta)}/${hasta.slice(0, 4)}`];
+  for (let lunes = desde; lunes <= hasta; lunes = sumarDias(lunes, 7)) {
+    const semana = turnos.filter((t) => semanaDe(t.fecha).desde === lunes);
+    const suma = (k) => semana.reduce((a, t) => a + detalle.get(t)[k], 0);
+    lineas.push('', `Semana del ${dm(lunes)}: ${n(suma('trabajadas'))} h (${n(suma('extra'))} extra)`);
+    for (const t of semana) {
+      const c = detalle.get(t);
+      lineas.push(`  ${dm(t.fecha)} ${dia(t.fecha)}  real ${t.realEntrada}-${t.realSalida}  asignado ${t.asignadoEntrada}-${t.asignadoSalida}  ${n(c.trabajadas)} h`
+        + (c.nocturnas > 0 ? `  noche ${n(c.nocturnas)} h` : '') + (t.nota ? `  (${t.nota})` : ''));
+    }
+  }
+  lineas.push('', 'TOTALES',
+    `Horas ordinarias: ${n(est.horasOrdinarias)} h`,
+    `Salario base (${est.diasBase} días): ${n(est.base)} €`,
+    `Pagas extra: ${n(est.pagas)} €`,
+    `Horas extra: ${n(est.horasExtra)} h = ${n(est.extra)} €`,
+    `Nocturnidad 22-00: ${n(est.horasNocturnas - est.horasMadrugada)} h = ${n(est.nocturnidad)} €`,
+    `Nocturnidad 00-06: ${n(est.horasMadrugada)} h = ${n(est.nocturnidad2)} €`,
+    `Bruto: ${n(est.bruto)} €`,
+    `Descuentos: ${n(est.descuentos)} €`,
+    `IRPF: ${n(est.irpf)} €`,
+    `Líquido aprox.: ${n(est.liquido)} €`);
+  return lineas.join('\n');
+}
+
 // ---- Validación ----
 
 const RE_HORA = /^\d{2}:\d{2}$/;
